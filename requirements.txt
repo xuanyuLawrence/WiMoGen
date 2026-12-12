@@ -1,0 +1,8 @@
+# Install matched torch/torchvision wheels separately, as shown in README.
+numpy==1.26.4
+scipy==1.14.1
+Pillow==11.0.0
+lpips==0.1.4
+torch-fidelity==0.3.0
+pytorch-msssim==1.0.0
+tqdm==4.67.1
