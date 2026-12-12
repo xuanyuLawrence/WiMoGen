@@ -1,49 +1,61 @@
-# WiMoGen
+# WiMoGen: Physics-Informed Wireless Signal Generation for Human Motion Perception
 
-WiMoGen 是一个基于扩散 Transformer（DiT）的 CSI 生成项目。模型以场景图像、人体姿态/指令向量和无线信道状态为条件，预测复数 CSI 的实部与虚部，输出张量形状为 `[2, 10, 56]`。
+This repository contains the WM-DiT implementation of WiMoGen.
 
-当前实现采用论文对齐的 `epsilon` 预测方式，包含：
+## Paper and Supplementary Material
 
-- 图像、姿态和状态三模态条件编码；
-- 带记忆 token 和物理 FiLM 调制的 Transformer；
-- 1000 步 DDPM 采样；
-- CSI 分通道标准化及可选输出细化器；
-- MSE、RMSE、MAE、R²、SSIM、PSNR 和 FID 评估；
-- 从头训练、微调、CPU 推理、重复随机种子实验和消融实验。
+**[Download the extended paper (PDF)](WiMoGen_Extended_Version.pdf)**
 
-## 项目结构
+The extended version includes the main paper and the full technical appendix, covering implementation details, additional experiments, qualitative demonstrations, and a discussion of deployment considerations and limitations.
+
+WiMoGen is a physics-informed framework that combines digital-twin simulation with diffusion-based generation for motion-conditioned WiFi Channel State Information (CSI) synthesis. Its multimodal Diffusion Transformer (WM-DiT) takes scene images, human pose/instruction vectors, and ray-derived wireless propagation states as conditions and generates the real and imaginary components of complex-valued CSI with an output tensor shape of `[2, 10, 56]`.
+
+## Overview
+
+The current implementation follows the `epsilon`-prediction formulation described in the paper and supports:
+
+- Multimodal conditioning on images, poses, and propagation states.
+- A Transformer with memory tokens and physics-aware FiLM modulation.
+- 1,000-step DDPM sampling.
+- Channel-wise CSI normalization and an optional output refiner.
+- Evaluation using MSE, RMSE, MAE, R², SSIM, PSNR, and FID.
+- Training from scratch, fine-tuning, CPU inference, multi-seed experiments, and ablation studies.
+
+## Repository Structure
 
 ```text
-wimogen_new/
-├── main.py                    # 推荐使用的统一命令行入口
-├── DitMiniPSNR_TD.py          # 训练与验证实现
-├── inference_cpu.py           # CPU DDPM 推理实现
+WiMoGen/
+├── WiMoGen_Extended_Version.pdf # Full paper and technical appendix
+├── main.py                    # Unified command-line entry point (recommended)
+├── DitMiniPSNR_TD.py          # Training and validation implementation
+├── inference_cpu.py           # CPU-based DDPM inference
 ├── wimogen/
-│   ├── network.py             # DiT 网络与模型注册表
-│   ├── diffusion.py           # 扩散调度器
-│   ├── preprocessing.py       # 状态和姿态滤波
-│   ├── normalization.py       # CSI 标准化/反标准化
-│   ├── physics.py             # 电磁正则项
-│   ├── finetune.py            # 检查点校验与微调工具
-│   └── pipeline.py            # CLI 编排
-├── tests/                     # 单元测试与论文对齐测试
-├── requirements.txt           # 运行依赖（PyTorch 需单独安装）
-├── requirements-dev.txt       # 测试依赖
-├── DiTs.yml                   # 原始 Conda 环境记录
-└── out/                       # 示例检查点、配置和指标
+│   ├── network.py             # DiT architecture and model registry
+│   ├── diffusion.py           # Diffusion scheduler
+│   ├── preprocessing.py       # Propagation-state and pose filtering
+│   ├── normalization.py       # CSI normalization and denormalization
+│   ├── physics.py             # Electromagnetic regularization
+│   ├── finetune.py            # Checkpoint validation and fine-tuning utilities
+│   └── pipeline.py            # CLI orchestration
+├── tests/                     # Unit tests and paper-alignment tests
+├── requirements.txt           # Runtime dependencies (install PyTorch separately)
+├── requirements-dev.txt       # Development and testing dependencies
+├── DiTs.yml                   # Original Conda environment specification
+└── out/                       # Experiment outputs (generated locally)
 ```
 
-## 环境安装
+## Installation
 
-建议使用 Python 3.10。先创建独立环境：
+Python 3.10 is recommended. Clone the repository and create an isolated environment:
 
 ```bash
-cd /mnt/data/chenghao/cvpr/wimogen_new
+git clone https://github.com/xuanyuLawrence/WiMoGen.git
+cd WiMoGen
 conda create -n wimogen python=3.10 -y
 conda activate wimogen
 ```
 
-根据机器的 CUDA 版本安装相互匹配的 PyTorch 和 torchvision。仅使用 CPU 时可安装：
+Install compatible versions of PyTorch and torchvision according to the CUDA version supported by your machine. For a CPU-only environment, use:
 
 ```bash
 pip install torch==2.5.1 torchvision==0.20.1 \
@@ -51,23 +63,23 @@ pip install torch==2.5.1 torchvision==0.20.1 \
 pip install -r requirements.txt
 ```
 
-开发和测试环境使用：
+For development and testing, install:
 
 ```bash
 pip install -r requirements-dev.txt
 ```
 
-安装后可检查环境。该命令会在独立子进程中测试 PyTorch，避免导入异常导致主进程无法退出：
+After installation, check the environment using the following command. It tests PyTorch in a separate subprocess to prevent import failures from blocking the main process:
 
 ```bash
 python main.py doctor
 ```
 
-> `DiTs.yml` 是已有环境的完整记录，其中同时出现了 CPU PyTorch 和 CUDA 运行库。新环境更建议按实际硬件选择一套一致的 PyTorch/torchvision 构建，不要混装 CPU 与 CUDA wheel。
+> `DiTs.yml` records the original environment, which contains both CPU PyTorch and CUDA runtime libraries. For a new environment, select consistent PyTorch and torchvision builds for your hardware rather than mixing CPU and CUDA wheels.
 
-## 数据格式
+## Data Format
 
-数据根目录应包含 `index.txt`、`images/` 和 `json/`：
+The dataset root should contain `index.txt`, `images/`, and `json/`:
 
 ```text
 datasss/
@@ -80,14 +92,14 @@ datasss/
     └── sample_0002.json
 ```
 
-`index.txt` 每行写一个样本名；扩展名可有可无，程序使用其文件主名查找同名 PNG 和 JSON：
+Each line of `index.txt` contains a sample name, with or without a file extension. The program uses the file stem to locate the corresponding PNG and JSON files:
 
 ```text
 sample_0001
 sample_0002
 ```
 
-单个 JSON 的必要结构如下：
+The following abbreviated JSON example illustrates the required structure (the arrays are shortened for readability):
 
 ```json
 {
@@ -112,24 +124,24 @@ sample_0002
 }
 ```
 
-模型实际要求：
+The actual input dimensions and preprocessing requirements are:
 
-- `instruction` 展平后长度为 **39**；
-- `state` 的 5 个序列长度均为 **50**，最终形状为 `[5, 50]`；
-- `csi` 应提供 **10 × 56 = 560** 个有效条目，最终形成实部/虚部 `[2, 10, 56]`；
-- 图像会被转换为 RGB 并缩放到 `256 × 256`；
-- 默认对状态序列应用 Butterworth 低通滤波，并在同一 `meta` 序列内对姿态做 Savitzky–Golay 滤波。可用 `--no-filter` 关闭。
+- `instruction` must contain **39** elements after flattening.
+- Each of the five sequences in `state` must contain **50** elements, giving a tensor shape of `[5, 50]`.
+- `csi` must contain **10 × 56 = 560** valid entries, forming a real/imaginary tensor of shape `[2, 10, 56]`.
+- Images are converted to RGB and resized to `256 × 256`.
+- By default, Butterworth low-pass filtering is applied to propagation-state sequences, and Savitzky–Golay filtering is applied to poses within the same sequence identified by `meta`. Use `--no-filter` to disable filtering.
 
-## 快速开始
+## Quick Start
 
-查看命令和可用模型：
+View available commands and models:
 
 ```bash
 python main.py --help
 python main.py list-models
 ```
 
-### 训练
+### Training
 
 ```bash
 python main.py train \
@@ -141,9 +153,11 @@ python main.py train \
   --seed 0
 ```
 
-训练时按固定随机种子将数据划分为 80% 训练集和 20% 验证集。默认网络为 `cnn_transformer`，优化器为 Adam，学习率从 `3e-4` 指数衰减至 `3e-5`。每 50 个 epoch（以及最后一个 epoch）执行评估，并按验证 SSIM 保存最佳检查点。
+The default CLI training workflow splits the supplied data into 80% training and 20% validation subsets using a fixed random seed. The default model is `cnn_transformer`, trained with Adam and an exponentially decaying learning rate from `3e-4` to `3e-5`. Evaluation is performed every 50 epochs and at the final epoch. The best checkpoint is selected by validation SSIM.
 
-多随机种子实验：
+**Note:** This default CLI split is distinct from the sequence-separated training, validation, and test protocol reported in the paper. Refer to the extended paper for the experimental protocol.
+
+To run experiments with multiple random seeds:
 
 ```bash
 python main.py train \
@@ -152,9 +166,9 @@ python main.py train \
   --seeds 0 1 2
 ```
 
-各次运行会写入 `seed_0/`、`seed_1/`、`seed_2/`，汇总结果保存在 `seed_summary.json`。
+Individual runs are saved in `seed_0/`, `seed_1/`, and `seed_2/`, with aggregated results in `seed_summary.json`.
 
-### 微调
+### Fine-Tuning
 
 ```bash
 python main.py finetune \
@@ -168,9 +182,9 @@ python main.py finetune \
   --freeze-encoders
 ```
 
-微调会沿用源检查点中的 CSI 均值和标准差。网络类型、标准化方式、滤波设置和消融开关必须与检查点一致；`--freeze-encoders` 可冻结图像、姿态和状态条件编码器。
+Fine-tuning reuses the CSI mean and standard deviation stored in the source checkpoint. The model type, normalization method, filtering settings, and ablation flags must match the checkpoint. Use `--freeze-encoders` to freeze the image, pose, and propagation-state encoders.
 
-### CPU 推理
+### CPU Inference
 
 ```bash
 python main.py infer \
@@ -182,9 +196,9 @@ python main.py infer \
   --seed 0
 ```
 
-论文对齐的 DDPM 采样必须使用全部 1000 步，其他 `--steps` 值会被拒绝。该推理入口固定在 CPU 上执行，因此完整数据集可能耗时较长。
+Paper-aligned DDPM sampling requires all 1,000 steps; other values of `--steps` are rejected. This inference entry point runs exclusively on the CPU, so processing an entire dataset may take considerable time. Use the path to your own trained or fine-tuned checkpoint in the examples.
 
-推理目录包含：
+The inference output directory contains:
 
 ```text
 out/infer_cpu/
@@ -194,10 +208,10 @@ out/infer_cpu/
 │   ├── <id>_gt_real.png
 │   └── <id>_gt_imag.png
 └── json/
-    └── <id>.json             # 展平后的预测值和真值
+    └── <id>.json             # Flattened predictions and ground truth
 ```
 
-`validate` 当前与 `infer` 使用同一 CPU 采样和指标计算流程：
+The `validate` command currently uses the same CPU sampling and metric computation workflow as `infer`:
 
 ```bash
 python main.py validate \
@@ -206,14 +220,14 @@ python main.py validate \
   --out ./out/validation
 ```
 
-## 消融实验
+## Ablation Studies
 
-可用网络：
+Available model variants:
 
-- `cnn_transformer`：完整模型；
-- `ablation_cnn_transformer`：允许关闭 refiner 或物理 FiLM gate。
+- `cnn_transformer`: the full model.
+- `ablation_cnn_transformer`: allows the refiner or Physics FiLM Gate to be disabled.
 
-示例：
+Example:
 
 ```bash
 python main.py train \
@@ -224,44 +238,44 @@ python main.py train \
   --out ./out/ablation
 ```
 
-推理或微调时必须传入与检查点完全相同的模型及消融参数。
+During inference or fine-tuning, the model and ablation arguments must match those used to produce the checkpoint.
 
-## 训练输出
+## Training Outputs
 
-每个训练目录通常包含：
+Each training output directory typically contains:
 
-- `best_model_epoch*_ssim2*.pt`：按验证 SSIM 更新的检查点；
-- `run_config.json`：模型配置、随机种子、学习率和数据划分索引；
-- `metrics_log_mini_psnr_dit2.csv`：历次评估指标；
-- `last_metrics.json`：最近一次评估结果；
-- `best_metrics.json`：最佳检查点对应的评估结果；
-- 可视化结果及临时评估文件。
+- `best_model_epoch*_ssim2*.pt`: best checkpoints selected by validation SSIM.
+- `run_config.json`: model configuration, random seed, learning rates, and data split indices.
+- `metrics_log_mini_psnr_dit2.csv`: metrics from successive evaluations.
+- `last_metrics.json`: most recent evaluation results.
+- `best_metrics.json`: evaluation results corresponding to the best checkpoint.
+- Visualizations and temporary evaluation files.
 
-仓库 `out/` 中现有示例的最佳记录位于 epoch 250：SSIM `0.8806`、PSNR `29.6649`、R² `0.8587`。这些数值仅描述当前保存的实验产物，不代表在其他数据划分或环境中的保证结果。
+In a previously saved example run, the best checkpoint at epoch 250 achieved SSIM `0.8806`, PSNR `29.6649`, and R² `0.8587`. These values describe an individual experiment, not the aggregate results reported in the paper or guaranteed performance on other data splits or environments.
 
-## 测试
+## Testing
 
 ```bash
 pytest -q
 ```
 
-如只需验证统一 CLI，无需先导入 PyTorch：
+To check the unified CLI without importing PyTorch first, run:
 
 ```bash
 python main.py --help
 python main.py list-models
 ```
 
-## 常见问题
+## Troubleshooting
 
-**检查点无法加载**  
-检查点必须使用当前架构版本 `paper_epsilon_v1` 和 `epsilon` 预测方式生成。旧版仅保存 `state_dict` 的文件与当前推理格式不兼容，需要使用对齐后的代码重新训练。
+**Unable to load a checkpoint**  
+Checkpoints must be generated using the current architecture version `paper_epsilon_v1` and the `epsilon`-prediction formulation. Older files containing only a `state_dict` are incompatible with the current inference format and require retraining with the updated implementation.
 
-**微调或推理提示参数不匹配**  
-保持 `--model`、`--norm`、`--no-filter`、`--no-refiner` 和 `--no-physics-film-gate` 与训练检查点一致。
+**Argument mismatch during fine-tuning or inference**  
+Ensure that `--model`, `--norm`, `--no-filter`, `--no-refiner`, and `--no-physics-film-gate` match the training checkpoint.
 
-**PyTorch 导入卡住或 CUDA 不可用**  
-运行 `python main.py doctor`，然后确认 torch 与 torchvision 来自同一种 CPU/CUDA 构建。必要时在新环境中重新安装。
+**PyTorch import hangs or CUDA is unavailable**  
+Run `python main.py doctor` and verify that torch and torchvision use compatible CPU or CUDA builds. Reinstall them in a new environment if necessary.
 
-**显存不足**  
-减小 `--batch-size`。训练会自动使用可用 CUDA，否则退回 CPU；CPU 训练通常非常慢。
+**Out of GPU memory**  
+Reduce `--batch-size`. Training automatically uses CUDA when available and otherwise falls back to the CPU. CPU training is typically much slower.
